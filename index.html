@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Escape Room: Μέσα στον μυ</title>
+<style>
+:root{--bg:#1a0a0e;--pan:#2a1218;--ink:#f6e9eb;--gold:#e0b84c;--red:#b4233a;--ok:#2e9d57;--no:#e0564a;--line:#5a2a33}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at top,#3a1219,var(--bg) 70%);color:var(--ink);font-family:"Segoe UI",Roboto,Arial,sans-serif;line-height:1.5;min-height:100vh}
+main{max-width:760px;margin:0 auto;padding:16px}
+h1{margin:0;font-size:1.5rem;color:var(--gold)}h2{color:var(--gold);margin:.2em 0}h3{margin:.8em 0 .3em;font-size:1.05rem}
+#hd{display:flex;justify-content:space-between;font-weight:600;margin:6px 0 10px}
+#map{width:100%;height:auto;background:#12060a;border:1px solid var(--line);border-radius:10px}
+#map g{opacity:.1;transition:opacity 1.2s}#map g.on{opacity:1}
+#cap{min-height:1.6em;text-align:center;color:var(--gold);margin:4px 0 10px;font-weight:600}
+#room{background:var(--pan);border:1px solid var(--line);border-radius:12px;padding:16px}
+.story{opacity:.9}
+.opt,.go{display:block;width:100%;text-align:left;margin:6px 0;padding:11px 14px;border:1px solid var(--line);border-radius:8px;background:#3a1a22;color:var(--ink);font:inherit;cursor:pointer}
+.opt:hover:not(:disabled),.go:hover{border-color:var(--gold)}
+.opt:focus-visible,.go:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.opt.good{background:#1f5c37;border-color:var(--ok)}.opt.no{background:#5c2420;border-color:var(--no);opacity:.7;animation:sh .3s}
+.go{width:auto;display:inline-block;background:var(--red);border-color:var(--red);font-weight:700;text-align:center}
+.good{color:#7fe0a3}
+@keyframes sh{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.ask{font-size:1.15rem;font-weight:700;color:var(--gold);margin:8px 0}
+#stage{text-align:center}#arm{max-width:100%;height:auto;max-height:430px}
+.hot{cursor:pointer}.hot:hover{filter:brightness(1.25)}.hot.ok{fill:var(--ok)}
+.lab{visibility:hidden;font-size:15px;font-weight:700;fill:#fff;paint-order:stroke;stroke:#000;stroke-width:3px}.lab.on{visibility:visible}
+@media (prefers-reduced-motion:reduce){#map g{transition:none}.opt.no{animation:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>Escape Room: Μέσα στον μυ</h1>
+<div id="hd"><span id="tm">Χρόνος 00:00</span><span id="wr">Λάθη: 0</span></div>
+<svg id="map" viewBox="0 0 400 120" role="img" aria-label="Χάρτης του μυός που αποκαλύπτεται σταδιακά"></svg>
+<div id="cap">Ο μυς είναι ακόμη σκοτεινός…</div>
+<div id="room"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const sh=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(p=>p[1]);
+const fmt=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+/* Η πρώτη επιλογή κάθε ερώτησης είναι η σωστή· ανακατεύονται στην οθόνη. */
+const R=[
+{t:'Το περίβλημα του μυός',s:'Μπήκες σε έναν σκελετικό μυ. Μπροστά σου κλειστή πόρτα με δύο κλειδαριές.',q:[
+['Ποιος τύπος μυϊκού ιστού συνδέεται με την εκούσια κίνηση;',['Ο σκελετικός','Ο λείος','Ο καρδιακός']],
+['Τι συνδέει τον σκελετικό μυ με τα οστά;',['Ο τένοντας','Η γαστέρα','Ο λείος μυς']]]},
+{t:'Οι δεσμίδες',s:'Το φως δείχνει παράλληλους διαδρόμους. Είναι οι μυϊκές δεσμίδες.',q:[
+['Οι μυϊκές ίνες ομαδοποιούνται σε:',['Μυϊκές δεσμίδες','Μυονημάτια','Τένοντες']],
+['Ποιο περίβλημα περιβάλλει κάθε μυϊκή δεσμίδα;',['Το περιμύσιο','Το επιμύσιο','Ο τένοντας']]]},
+{t:'Η μυϊκή ίνα',s:'Στενεύεις μέσα σε μια μακριά μυϊκή ίνα. Τα τοιχώματα έχουν λεπτές γραμμές.',q:[
+['Μια μυϊκή ίνα αποτελείται από πολλά:',['Μυοϊνίδια','Οστά','Νεύρα']],
+['Ποιες πρωτεΐνες αποτελούν τα μυονημάτια;',['Ακτίνη και μυοσίνη','Κολλαγόνο και ελαστίνη','Αιμοσφαιρίνη και αλβουμίνη']]]},
+{t:'Η συστολή',s:'Τα μυονημάτια γλιστρούν το ένα πάνω στο άλλο. Ο μυς ετοιμάζεται να συσταλεί.',q:[
+['Στην ισομετρική συστολή οι προσφύσεις του μυός:',['Δεν μετακινούνται','Πλησιάζουν','Απομακρύνονται']],
+['Στη σύγκεντρη συστολή ο ενεργός μυς:',['Βραχύνεται','Επιμηκύνεται','Δεν παράγει δύναμη']]]},
+{t:'Η έξοδος',s:'Βλέπεις φως στα δύο άκρα. Εκεί ο μυς πιάνεται στα οστά.',q:[
+['Η κατάφυση προσφύεται στο οστό που:',['Κινείται','Δεν κινείται','Δεν υπάρχει']],
+['Το κεντρικό σαρκώδες τμήμα του μυός λέγεται:',['Γαστέρα','Έκφυση','Κατάφυση']]]}];
+const LN=['Επιμύσιο: το περίβλημα του μυός','Μυϊκές δεσμίδες (περιμύσιο)','Μυϊκές ίνες','Μυοϊνίδια και μυονημάτια: ακτίνη – μυοσίνη','Τένοντες και οστά: οι προσφύσεις'];
+
+const EX=[[
+['Ποιος μυϊκός ιστός βρίσκεται στην καρδιά;',['Ο γραμμωτός καρδιακός','Ο λείος','Ο σκελετικός']],
+['Ποιος μυϊκός ιστός δεν έχει γραμμώσεις;',['Ο λείος','Ο καρδιακός','Ο σκελετικός']],
+['Ποια είναι μία λειτουργία των μυών;',['Η κίνηση του σώματος','Η παραγωγή οστού','Η μεταφορά οξυγόνου']],
+['Ο μυϊκός ιστός αποτελείται από επιμήκη κύτταρα με ειδική λειτουργία:',['Τη συστολή','Την πέψη','Την όραση']]],[
+['Ένας μακρύς σκελετικός μυς έχει σχήμα:',['Ατρακτοειδές','Σφαιρικό','Κυβικό']],
+['Ο μυϊκός τόνος είναι:',['Η συνεχής διέγερση του μυός από τα νεύρα','Η απόλυτη χαλάρωση','Ο μυϊκός κάματος']],
+['Ο μυϊκός τόνος αυξάνεται:',['Στο κρύο','Στον ύπνο','Με ζεστό μπάνιο']],
+['Ελαστικότητα είναι η ικανότητα του μυός να:',['Επιστρέφει στο αρχικό μήκος όταν πάψει η δύναμη','Παράγει οστό','Μεταφέρει αίμα']]],[
+['Η ικανότητα του μυός να διεγείρεται μετά από ερέθισμα λέγεται:',['Διεγερσιμότητα','Ελαστικότητα','Μυϊκός τόνος']],
+['Οι μυϊκές άτρακτοι διεγείρονται με:',['Διάταση του μυός','Θερμότητα','Ύπνο']],
+['Ποιοι υποδοχείς καθορίζουν την τάση του μυός;',['Τα όργανα Golgi','Οι μυϊκές άτρακτοι','Οι επιφύσεις']],
+['Οι υποδοχείς των μυών είναι:',['Νευρικές απολήξεις','Οστικά κύτταρα','Τένοντες']]],[
+['Πρωταγωνιστής είναι ο μυς που:',['Είναι άμεσα υπεύθυνος για την κίνηση','Εκτελεί την αντίθετη κίνηση','Δεν συστέλλεται ποτέ']],
+['Ανταγωνιστής είναι ο μυς που:',['Εκτελεί την αντίθετη κίνηση','Κινεί μόνος του το μέλος','Βρίσκεται μέσα στο οστό']],
+['Ο τετρακέφαλος στην έκταση του γόνατος είναι:',['Πρωταγωνιστής','Ανταγωνιστής','Σταθεροποιός']],
+['Ο σταθεροποιός μυς:',['Σταθεροποιεί την περιοχή που θα κινηθεί','Εκτελεί την αντίθετη κίνηση','Δεν συστέλλεται']]],[
+['Η έκφυση προσφύεται στο οστό που:',['Δεν κινείται','Κινείται','Είναι πάντα το μηριαίο']],
+['Ποιο είναι μακρό (αυλοειδές) οστό;',['Το μηριαίο','Η ωμοπλάτη','Η επιγονατίδα']],
+['Πώς λέγονται τα άκρα ενός μακρού οστού;',['Επιφύσεις','Γαστέρες','Τένοντες']],
+['Ο τένοντας είναι:',['Συνδετικός ιστός που συνδέει τον μυ με το οστό','Το σαρκώδες τμήμα του μυός','Ένας τύπος οστού']]]];
+R.forEach((r,i)=>r.q.push(...EX[i]));
+let wrong=0,t0=0,tick=null,raf=0;
+function hud(){$('wr').textContent='Λάθη: '+wrong}
+/* Χάρτης του μυός: 5 στρώματα που φωτίζονται */
+(function(){let h='<g id="L1"><path d="M50 60Q200 -15 350 60Q200 135 50 60Z" fill="#a8323e" stroke="#ff9aa6" stroke-width="3"/></g>';
+let a='',b='';for(let k=-3;k<=3;k++)a+=`<path d="M70 60Q200 ${60+k*22} 330 60" fill="none" stroke="#ffb3ba" stroke-width="2"/>`;
+for(let k=-7;k<=7;k++)b+=`<path d="M70 60Q200 ${60+k*10} 330 60" fill="none" stroke="#ffd6da" stroke-width=".7"/>`;
+h+=`<g id="L2">${a}</g><g id="L3">${b}</g>`;
+let z='<circle cx="200" cy="60" r="42" fill="#2a0f14" stroke="#e0b84c" stroke-width="3"/><path d="M168 30V90M232 30V90" stroke="#e0b84c" stroke-width="3"/>';
+for(let y=-18;y<=18;y+=12){z+=`<rect x="180" y="${58+y}" width="40" height="5" fill="#ff7a59"/><path d="M168 ${60+y}H196M204 ${60+y}H232" stroke="#9fd3ff" stroke-width="1.5"/>`}
+h+=`<g id="L4">${z}</g>`;
+h+='<g id="L5"><path d="M20 60H52M348 60H380" stroke="#e8dcc3" stroke-width="10"/><rect x="0" y="36" width="14" height="48" rx="5" fill="#d9ccb4"/><rect x="386" y="36" width="14" height="48" rx="5" fill="#d9ccb4"/><text x="3" y="104" fill="#fff" font-size="11">Έκφυση</text><text x="170" y="116" fill="#fff" font-size="11">Γαστέρα</text><text x="336" y="104" fill="#fff" font-size="11">Κατάφυση</text></g>';
+$('map').innerHTML=h})();
+/* Τρεις κινήσεις: μία επιλέγεται τυχαία σε κάθε παιχνίδι */
+const SC=[
+{n:'Κάμψη του αγκώνα (δικέφαλος βραχιόνιος)',E:[150,170],O:[160,58],L:26,off:9,lx:1,amp:135,d0:138,k:.4,w0:18,
+fx:'<rect x="100" y="28" width="100" height="28" rx="12" fill="#d9ccb4"/><rect x="141" y="50" width="18" height="122" rx="8" fill="#e8dcc3"/>',
+mv:'<rect x="-8" y="0" width="16" height="112" rx="8" fill="#e8dcc3"/><circle cx="0" cy="122" r="11" fill="#e8c9a0"/>',
+wt:'<rect x="-22" y="117" width="44" height="8" rx="3" fill="#aaa"/><rect x="-28" y="110" width="9" height="22" rx="3" fill="#ddd"/><rect x="19" y="110" width="9" height="22" rx="3" fill="#ddd"/>'},
+{n:'Κάμψη του γονάτου (ισχιοκνημιαίοι)',E:[150,170],O:[140,52],L:26,off:-9,lx:-1,amp:-120,d0:144,k:.35,w0:16,
+fx:'<rect x="105" y="25" width="90" height="26" rx="12" fill="#d9ccb4"/><rect x="140" y="45" width="20" height="128" rx="9" fill="#e8dcc3"/>',
+mv:'<rect x="-8" y="0" width="16" height="120" rx="8" fill="#e8dcc3"/><ellipse cx="9" cy="128" rx="19" ry="8" fill="#e8c9a0"/>',
+wt:'<rect x="-13" y="96" width="26" height="14" rx="4" fill="#aaa"/>'},
+{n:'Απαγωγή του ώμου (δελτοειδής)',E:[130,100],O:[150,80],L:45,off:10,lx:1,amp:90,d0:66,k:.3,w0:14,
+fx:'<rect x="55" y="40" width="68" height="250" rx="26" fill="#d9ccb4"/><rect x="100" y="68" width="76" height="20" rx="10" fill="#e8dcc3"/>',
+mv:'<rect x="-9" y="0" width="18" height="120" rx="8" fill="#e8dcc3"/><circle cx="0" cy="130" r="11" fill="#e8c9a0"/>',
+wt:'<rect x="-22" y="125" width="44" height="8" rx="3" fill="#aaa"/><rect x="-28" y="118" width="9" height="22" rx="3" fill="#ddd"/><rect x="19" y="118" width="9" height="22" rx="3" fill="#ddd"/>'}];
+const C=SC[Math.floor(Math.random()*SC.length)];
+function armSVG(){return `<svg id="arm" viewBox="0 0 300 320" role="img" aria-label="Μυς και οστά της κίνησης"><defs><filter id="gl"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>${C.fx}<g id="fa">${C.mv}<g id="db" style="display:none">${C.wt}</g></g><circle cx="${C.E[0]}" cy="${C.E[1]}" r="10" fill="#c9b99a"/>
+<path id="mu" class="hot" data-id="gas" fill="#b4233a" stroke="#ffb3ba" stroke-width="2"/>
+<circle id="po" class="hot" data-id="ek" r="10" fill="#e0b84c"/><circle id="pi" class="hot" data-id="kat" r="10" fill="#e0b84c"/>
+<text id="lo" class="lab"></text><text id="lg" class="lab"></text><text id="lk" class="lab"></text></svg>`}
+function pose(phi){const a=phi*Math.PI/180,E=C.E,O=C.O;
+const I=[E[0]+C.L*Math.sin(a)+C.off*Math.cos(a),E[1]+C.L*Math.cos(a)-C.off*Math.sin(a)];
+const dx=I[0]-O[0],dy=I[1]-O[1],d=Math.hypot(dx,dy),nx=-dy/d,ny=dx/d,m=[(O[0]+I[0])/2,(O[1]+I[1])/2],w=C.w0+(C.d0-d)*C.k;
+$('fa').setAttribute('transform',`translate(${E[0]},${E[1]}) rotate(${-phi})`);
+$('mu').setAttribute('d',`M${O} Q${m[0]+nx*2*w},${m[1]+ny*2*w} ${I} Q${m[0]-nx*2*w},${m[1]-ny*2*w} ${O}Z`);
+$('po').setAttribute('cx',O[0]);$('po').setAttribute('cy',O[1]);$('pi').setAttribute('cx',I[0]);$('pi').setAttribute('cy',I[1]);
+const set=(id,x,y,t)=>{const e=$(id);e.setAttribute('x',x);e.setAttribute('y',y);e.setAttribute('text-anchor',C.lx<0?'end':'start');e.textContent=t};
+set('lo',O[0]+14*C.lx,O[1]-4,'Έκφυση');set('lg',m[0]+C.lx*(w+8),m[1]+4,'Γαστέρα');set('lk',I[0]+14*C.lx,I[1]+16,'Κατάφυση')}
+function start(){t0=Date.now();tick=setInterval(()=>{$('tm').textContent='Χρόνος '+fmt(Math.round((Date.now()-t0)/1000))},500);room(0)}
+function intro(){$('room').innerHTML='<h2>Είσαι μέσα σε έναν μυ</h2><p class="story">Για να βγεις, πρέπει να περάσεις 5 δωμάτια. Σε καθεμία υπάρχουν 2 ερωτήσεις και, όταν τις απαντήσεις σωστά, ο μυς φωτίζεται λίγο περισσότερο. Στο τέλος θα βρεις την έκφυση, τη γαστέρα και την κατάφυση. Το βραβείο που θα πάρεις εξαρτάται από τα λάθη και από τον χρόνο σου.</p><button class="go" id="st">Μπες στον μυ</button>';$('st').onclick=start}
+function room(i){const r=R[i];$('room').innerHTML=`<h2></h2><p class="story"></p><div id="qs"></div><div id="door"></div>`;
+$('room').querySelector('h2').textContent=`Δωμάτιο ${i+1} από 5: ${r.t}`;$('room').querySelector('.story').textContent=r.s;let ok=0;
+sh(r.q).slice(0,2).forEach(([q,o])=>{const d=document.createElement('div');d.innerHTML='<h3></h3>';d.firstChild.textContent=q;
+sh(o.map((t,k)=>[t,k])).forEach(([t,k])=>{const b=document.createElement('button');b.className='opt';b.textContent=t;
+b.onclick=()=>{if(d.dataset.done)return;if(k===0){d.dataset.done=1;b.classList.add('good');if(++ok===2)unlock(i)}else{wrong++;b.classList.add('no');b.disabled=true;hud()}};d.append(b)});
+$('qs').append(d)})}
+function unlock(i){$('L'+(i+1)).classList.add('on');$('cap').textContent=LN[i];
+$('door').innerHTML='<p class="good">Η πόρτα ανοίγει!</p><button class="go" id="nx"></button>';$('nx').textContent=i<4?'Επόμενο δωμάτιο':'Στην τελική αίθουσα';$('nx').onclick=()=>i<4?room(i+1):final()}
+function final(){$('room').innerHTML='<h2>Τελική αίθουσα: οι προσφύσεις</h2><p class="story">Ο μυς φωτίστηκε ολόκληρος. Πάτησε στο σχήμα το σωστό σημείο για να ανοίξει η έξοδος.</p><div class="ask" id="ask"></div><div id="stage"></div>';
+$('stage').innerHTML=armSVG();pose(C.amp*.3);
+const S=sh([['Πάτησε την ΕΚΦΥΣΗ','ek','lo'],['Πάτησε τη ΓΑΣΤΕΡΑ','gas','lg'],['Πάτησε την ΚΑΤΑΦΥΣΗ','kat','lk']]);let k=0;const ask=()=>$('ask').textContent=S[k]?S[k][0]:'Η έξοδος ανοίγει…';ask();
+$('arm').onclick=e=>{const t=e.target.closest('[data-id]');if(!t||k>=3)return;
+if(t.dataset.id===S[k][1]){$(S[k][2]).classList.add('on');t.classList.add('ok');k++;ask();if(k===3)setTimeout(finish,1200)}else{wrong++;hud()}}}
+function finish(){clearInterval(tick);const s=Math.round((Date.now()-t0)/1000);
+const tier=wrong<=1&&s<=300?0:wrong<=4&&s<=480?1:2;
+const T=[['Χρυσό βραβείο','Ισχυρή συστολή με φορτίο: ο μυς φουσκώνει και κινεί το μέλος.',1.6],['Αργυρό βραβείο','Ο μυς βραχύνεται και το οστό της κατάφυσης κινείται.',2.6],['Χάλκινο βραβείο','Αργή κίνηση, για να δεις τι αλλάζει σε κάθε μέρος του μυός.',4.5]][tier];
+$('room').innerHTML=`<h2></h2><p class="story">Λάθη: <b>${wrong}</b> · Χρόνος: <b>${fmt(s)}</b></p><p></p><div id="stage"></div><p class="story" id="cp"></p><button class="go" id="pp">Παύση</button> <button class="go" id="ag">Νέο παιχνίδι</button>`;
+$('room').querySelector('h2').textContent=T[0]+(tier===0?' 🏆':'');$('room').querySelectorAll('p')[1].textContent='Κίνηση: '+C.n+'. '+T[1];
+$('stage').innerHTML=armSVG();document.querySelectorAll('.lab').forEach(e=>e.classList.add('on'));
+if(tier===0){$('db').style.display='';$('mu').setAttribute('filter','url(#gl)')}
+let run=true,p=0,last=performance.now();
+const loop=n=>{if(!$('arm'))return;const dt=n-last;last=n;if(run)p=(p+dt/1000/T[2])%1;const ph=C.amp/2*(1-Math.cos(2*Math.PI*p));pose(ph);
+$('cp').textContent=Math.abs(ph)>.63*Math.abs(C.amp)?'Σύγκεντρη συστολή: η γαστέρα βραχύνεται και η κατάφυση πλησιάζει την έκφυση.':'Η έκφυση μένει στο οστό που δεν κινείται· η κατάφυση είναι στο οστό που κινείται.';raf=requestAnimationFrame(loop)};
+cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);
+$('pp').onclick=()=>{run=!run;$('pp').textContent=run?'Παύση':'Συνέχεια'};$('ag').onclick=()=>location.reload()}
+intro();
+</script>
+</body>
+</html>
